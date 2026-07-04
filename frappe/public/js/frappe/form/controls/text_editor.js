@@ -3,7 +3,26 @@ import ImageResize from "frappe-quill-image-resize";
 import MagicUrl from "quill-magic-url";
 
 Quill.register("modules/imageResize", ImageResize);
-Quill.register("modules/magicUrl", MagicUrl);
+
+// quill-magic-url auto-links pasted/typed URLs by running them through
+// normalize-url, which drops a trailing slash the user actually typed -- both
+// via its default `removeTrailingSlash` and a hardcoded root-path rule that
+// options cannot switch off. Preserve a legitimate trailing slash so a pasted
+// link like `https://example.com/` keeps its `/`, while still applying the
+// useful `www.` -> `http://www.` normalization. Ref: frappe/erpnext#56874.
+class MagicUrlPreserveTrailingSlash extends MagicUrl {
+	normalize(url) {
+		const normalized = super.normalize(url);
+		// Only restore a slash that belongs to the *path*. If the raw URL has a
+		// query or fragment, a trailing `/` lives inside it (and normalize-url
+		// percent-encodes those inner slashes), so re-appending would corrupt it.
+		if (url.endsWith("/") && !normalized.endsWith("/") && !/[?#]/.test(url)) {
+			return `${normalized}/`;
+		}
+		return normalized;
+	}
+}
+Quill.register("modules/magicUrl", MagicUrlPreserveTrailingSlash);
 const CodeBlockContainer = Quill.import("formats/code-block-container");
 CodeBlockContainer.tagName = "PRE";
 Quill.register(CodeBlockContainer, true);
